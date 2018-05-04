@@ -78,3 +78,46 @@ listener.startListeningWithSsl(6640, connectionCallback, sslContext).join();
 This is just a demonstration of constructing an SslContext. In reality, the clientCaCert should be the CA cert that signs all the OVSDB servers' certificate and the serverCert should be the controller's certificate, which may also be signed by a CA.
 
 Note: Don't confuse the "client" and "server" here. From the SSL point of view, since the controller listens for connections from OVSDB servers, it is a "server" and an OVSDB server which connects to the listener is a "client".
+
+## OvsdbClient
+An `OvsdbClient` object is what you can use to configure an OVSDB server. Thus, the interface contains all RPC methods defined in [RFC 7047 Section 4.1 RPC Methods](https://tools.ietf.org/html/rfc7047#section-4.1). All methods are asynchronous and return a `CompletableFuture` of the result. And they will throw an `OvsdbClientException` if it fails to get the result. There is a configuration timeout for each RPC request. If the response from the OVSDB server doesn't come within the timeout value, the `CompletableFuture` will complete exceptionally with a `TimeoutException`. For how to configure the timeout value, see Configuration section below.
+
+### List Databases
+```java
+CompletableFuture<String[]> listDatabases() throws OvsdbClientException;
+```
+See [RFC 7047 Section 4.1.1 List Databases](https://tools.ietf.org/html/rfc7047#section-4.1.1)
+
+### Get Schema
+```java
+CompletableFuture<DatabaseSchema> getSchema(String dbName) throws OvsdbClientException;
+```
+See [RFC 7047 Section 4.1.2 Get Schema](https://tools.ietf.org/html/rfc7047#section-4.1.2). It takes a database name and the result is a [`DatabaseSchema`](https://github.com/vmware/ovsdb-client-library/blob/master/ovsdb-client/src/main/java/com/vmware/ovsdb/protocol/schema/DatabaseSchema.java), which is a Java representation of [`<database-schema>`](https://tools.ietf.org/html/rfc7047#section-3.2).
+
+### Transact
+```java
+CompletableFuture<OperationResult[]> transact(
+    String dbName, List<Operation> operations
+) throws OvsdbClientException;
+```
+See [RFC 7047 Section 4.1.3 Transact](https://tools.ietf.org/html/rfc7047#section-4.1.3)
+
+This method takes a database name ad a list of operations in this transaction. `Operation` is an abstract class and has the following subclasses: [`Insert`](https://github.com/vmware/ovsdb-client-library/blob/master/ovsdb-client/src/main/java/com/vmware/ovsdb/protocol/operation/Insert.java), `Select`, `Update`, `Mutate`, `Delete`, `Wait`, `Commit`, `Abort`, `Comment` and `Abort`.
+#### Insert
+See [RFC 7047 Section 5.2.1 Insert](https://tools.ietf.org/html/rfc7047#section-5.2.1). Because the "uuid-name" field is optional, the `Insert` class has two constructors:
+```java
+public Insert(String table, Row row)
+public Insert(String table, Row row, String uuidName)
+```
+But the user can still add a uuid-name with the first constructor. In other words, the following two statements have the same effect:
+```java
+new Insert(table, row, uuidName);
+new Insert(table, row).withUuidName(uuidName);
+```
+
+A [`Row`](https://github.com/vmware/ovsdb-client-library/blob/master/ovsdb-client/src/main/java/com/vmware/ovsdb/protocol/operation/notation/Row.java) is a Java representation of [`<row>`](https://tools.ietf.org/html/rfc7047#section-5.1). The constructor takes no parameters because this class provides  builder-style setters for columns in the row. For example:
+```java
+Row row = new Row()
+    .stringColumn("name", "ls1")
+    .integerColumn("tunnel_key", 5000);
+```
