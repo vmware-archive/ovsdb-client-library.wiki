@@ -1,5 +1,22 @@
-# Interfaces
+##### Table of Contents  
+* [Interfaces](#interfaces)  
+  * [OvsdbActiveConnectionConnector](#active)
+    * [Get an Instance](#active-instance)
+    * [Connect](#active-connect)
+    * [Connect with SSL](#active-connect-ssl)
+  * [OvsdbPassiveConnectionListener](#passive)
+    * [Get an Instance](#passive-instance)
+    * [Start Listening](#passive-start-listening)
+    * [Start Listening with SSL](#passive-start-listening-ssl)
+    * [Stop Listening](#passive-stop-listening)
+* [Configuration](#configuration)
+
+<a name="interfaces"/>
+
+# Interfaces 
 Three most important interfaces are: [OvsdbActiveConnectionConnector](https://github.com/vmware/ovsdb-client-library/blob/master/ovsdb-client/src/main/java/com/vmware/ovsdb/service/OvsdbActiveConnectionConnector.java), [OvsdbPassiveConnectionListener](https://github.com/vmware/ovsdb-client-library/blob/master/ovsdb-client/src/main/java/com/vmware/ovsdb/service/OvsdbPassiveConnectionListener.java) and [OvsdbClient](https://github.com/vmware/ovsdb-client-library/blob/master/ovsdb-client/src/main/java/com/vmware/ovsdb/service/OvsdbClient.java). 
+
+<a name="active"/>
 
 ## OvsdbActiveConnectionConnector
 This interface can be used to actively connect to an OVSDB server. And the OVSDB server should passively listen on a port (typically 6640) for the connections.
@@ -9,7 +26,9 @@ This interface contains two methods: `connect()` and `connectWithSsl()`. This in
 ScheduledExecutorService executorService = Executors.newSingleThreadScheduledExecutor(); 
 OvsdbActiveConnectionConnector connector = new OvsdbActiveConnectionConnectorImpl(executorService);
 ```
-### connect()
+<a name="active-connect"/>
+
+### Connect
 ```java
 CompletableFuture<OvsdbClient> connect(String ip, int port);
 ```
@@ -18,7 +37,9 @@ CompletableFuture<OvsdbClient> connect(String ip, int port);
 OvsdbClient ovsdbClient = connector.connect("192.168.11.2", 6640).join();
 ```
 
-### connectWithSsl()
+<a name="active-connect-ssl"/>
+
+### Connect With SSL
 ```java
 CompletableFuture<OvsdbClient> connectWithSsl(String ip, int port, SslContext sslContext);
 ```
@@ -34,15 +55,22 @@ OvsdbClient ovsdbClient = connector.connectWithSsl("192.168.11.2", 6640, sslCont
 ```
 This is just a demonstration of constructing an SslContext. In reality, the serverCaCert should be the CA cert that signs the OVSDB server's certificate and the clientCert should be the OVSBD client's certificate, which may also be signed by a CA.
 
+<a name="passive"/>
+
 ## OvsdbPassiveConnectionListener
 This interface can be used to passively listening on a port (typically 6640) for connection from an OVSDB server. And the OVSDB server should actively connection to the port.
+
+<a name="passive-instance"/>
+
 ### Get an Instance
 This interface contains three methods: `startListening()`, `startListeningWithSsl()` and `stopListening()`. This interface has one implementation: [OvsdbPassiveConnectionListenerImpl](https://github.com/vmware/ovsdb-client-library/blob/master/ovsdb-client/src/main/java/com/vmware/ovsdb/service/impl/OvsdbPassiveConnectionListenerImpl.java). Its constructor takes an `ScheduledExecutorService` for asynchronous operations. To construct a OvsdbPassiveConnectionListener:
 ```java
 ScheduledExecutorService executorService = Executors.newSingleThreadScheduledExecutor(); 
 OvsdbPassiveConnectionListener listener = new OvsdbPassiveConnectionListenerImpl(executorService);
 ```
-### startListening()
+<a name="passive-start-listening"/>
+
+### Start Listening
 ```java
 CompletableFuture<Boolean> startListening(int port, ConnectionCallback connectionCallback);
 ```
@@ -58,8 +86,9 @@ ConnectionCallback connectionCallback = new ConnectionCallback() {      // (2)
 };
 listener.startListening(6640, connectionCallback).join();       // (3)
 ```
+<a name="passive-start-listening-ssl"/>
 
-### startListeningWithSsl()
+### Start Listening with SSL
 ```java
 CompletableFuture<Boolean> startListeningWithSsl(
     int port, SslContext sslContext, ConnectionCallback connectionCallback
@@ -78,6 +107,14 @@ listener.startListeningWithSsl(6640, connectionCallback, sslContext).join();
 This is just a demonstration of constructing an SslContext. In reality, the clientCaCert should be the CA cert that signs all the OVSDB servers' certificate and the serverCert should be the controller's certificate, which may also be signed by a CA.
 
 Note: Don't confuse the "client" and "server" here. From the SSL point of view, since the controller listens for connections from OVSDB servers, it is a "server" and an OVSDB server which connects to the listener is a "client".
+
+<a name="passive-stop-listening"/>
+
+### Stop Listening
+```java
+CompletableFuture<Boolean> stopListening(int port);
+```
+`stopListening()` method stops the listening on the given port. It returns a `CompletableFuture` of `Boolean`, which indicates whether it successfully stops the listening or not.
 
 ## OvsdbClient
 An `OvsdbClient` object is what you can use to configure an OVSDB server. Thus, the interface contains all RPC methods defined in [RFC 7047 Section 4.1 RPC Methods](https://tools.ietf.org/html/rfc7047#section-4.1). All methods are asynchronous and return a `CompletableFuture` of the result. And they will throw an `OvsdbClientException` if it fails to get the result. There is a configuration timeout for each RPC request. If the response from the OVSDB server doesn't come within the timeout value, the `CompletableFuture` will complete exceptionally with a `TimeoutException`. For how to configure the timeout value, see Configuration section below.
@@ -102,7 +139,7 @@ CompletableFuture<OperationResult[]> transact(
 ```
 See [RFC 7047 Section 4.1.3 Transact](https://tools.ietf.org/html/rfc7047#section-4.1.3)
 
-This method takes a database name ad a list of operations in this transaction. `Operation` is an abstract class and has the following subclasses: [`Insert`](https://github.com/vmware/ovsdb-client-library/blob/master/ovsdb-client/src/main/java/com/vmware/ovsdb/protocol/operation/Insert.java), `Select`, `Update`, `Mutate`, `Delete`, `Wait`, `Commit`, `Abort`, `Comment` and `Abort`.
+This method takes a database name ad a list of operations in this transaction. [`Operation`](https://github.com/vmware/ovsdb-client-library/blob/master/ovsdb-client/src/main/java/com/vmware/ovsdb/protocol/operation/Operation.java) is an abstract class and has the following subclasses: [`Insert`](https://github.com/vmware/ovsdb-client-library/blob/master/ovsdb-client/src/main/java/com/vmware/ovsdb/protocol/operation/Insert.java), [`Select`](https://github.com/vmware/ovsdb-client-library/blob/master/ovsdb-client/src/main/java/com/vmware/ovsdb/protocol/operation/Select.java), [`Update`](https://github.com/vmware/ovsdb-client-library/blob/master/ovsdb-client/src/main/java/com/vmware/ovsdb/protocol/operation/Update.java), [`Mutate`](https://github.com/vmware/ovsdb-client-library/blob/master/ovsdb-client/src/main/java/com/vmware/ovsdb/protocol/operation/Mutate.java), [`Delete`](https://github.com/vmware/ovsdb-client-library/blob/master/ovsdb-client/src/main/java/com/vmware/ovsdb/protocol/operation/Delete.java), [`Wait`](https://github.com/vmware/ovsdb-client-library/blob/master/ovsdb-client/src/main/java/com/vmware/ovsdb/protocol/operation/Wait.java), [`Commit`](https://github.com/vmware/ovsdb-client-library/blob/master/ovsdb-client/src/main/java/com/vmware/ovsdb/protocol/operation/Commit.java), [`Abort`](https://github.com/vmware/ovsdb-client-library/blob/master/ovsdb-client/src/main/java/com/vmware/ovsdb/protocol/operation/Abort.java), [`Comment`](https://github.com/vmware/ovsdb-client-library/blob/master/ovsdb-client/src/main/java/com/vmware/ovsdb/protocol/operation/Comment.java) and [`Assert`](https://github.com/vmware/ovsdb-client-library/blob/master/ovsdb-client/src/main/java/com/vmware/ovsdb/protocol/operation/Assert.java).
 #### Insert
 See [RFC 7047 Section 5.2.1 Insert](https://tools.ietf.org/html/rfc7047#section-5.2.1). Because the "uuid-name" field is optional, the `Insert` class has two constructors:
 ```java
@@ -121,3 +158,95 @@ Row row = new Row()
     .stringColumn("name", "ls1")
     .integerColumn("tunnel_key", 5000);
 ```
+
+#### Select
+See [RFC 7047 Section 5.2.2 Select](https://tools.ietf.org/html/rfc7047#section-5.2.2). `Select` has three constructors: 
+```java
+public Select(String table)
+public Select(String table, List<Condition> where)
+public Select(String table, List<Condition> where, List<String> columns)
+```
+Builder-style setters are provided. For example:
+```java
+Select select = new Select("Logical_Switch")
+    .where("name", Function.EQUALS, "ls1")
+    .columns("name", "description", "tunnel_key");
+```
+The user can also provide a `List` of [`Condition`](https://github.com/vmware/ovsdb-client-library/blob/master/ovsdb-client/src/main/java/com/vmware/ovsdb/protocol/operation/notation/Condition.java) (where) and a `List` of `String` (columns) while constructing the `Select` object. 
+
+#### Update
+See [RFC 7047 Section 5.2.3 Update](https://tools.ietf.org/html/rfc7047#section-5.2.3). `Update` has two constructors:
+```java
+public Update(String table, List<Condition> where, Row row)
+public Update(String table, Row row)
+```
+To construct an `Update` object:
+```java
+Update update = new Update("Logical_Switch", row)
+    .where("name", Function.EQUALS, "ls1");
+```
+Or pass a `List` of `Condition` to the constructor.
+#### Mutate
+See [RFC 7047 Section 5.2.4 Mutate](https://tools.ietf.org/html/rfc7047#section-5.2.4). `Mutate` has two constructors:
+```java
+public Mutate(String table)
+public Mutate(String table, List<Condition> where, List<Mutation> mutations)
+```
+To construct an `Update` object:
+```java
+Mutate update = new Mutate("Logical_Switch")
+    .where("name", Function.EQUALS, "ls1")
+    .mutation("tunnel_key", Mutator.SUM, 1);
+```
+Or pass a `List` of `Condition` and a `List` of [`Mutation`](https://github.com/vmware/ovsdb-client-library/blob/master/ovsdb-client/src/main/java/com/vmware/ovsdb/protocol/operation/notation/Mutation.java) to the constructor.
+
+#### Delete
+See [RFC 7047 Section 5.2.5 Delete](https://tools.ietf.org/html/rfc7047#section-5.2.5). `Delete` has two constructors:
+```java
+public Delete(String table)
+public Delete(String table, List<Condition> where)
+```
+To construct an `Delete` object:
+```java
+Delete delete = new Delete("Logical_Switch")
+    .where("name", Function.EQUALS, "ls1")
+```
+Or pass a `List` of `Condition` to the constructor.
+
+#### Wait
+See [RFC 7047 Section 5.2.6 Wait](https://tools.ietf.org/html/rfc7047#section-5.2.6). `Wait` has two constructors:
+```java
+public Wait(
+    String table, List<Condition> where,
+    List<String> columns, Until until, List<Row> rows
+)
+public Wait(
+    String table, Integer timeout, List<Condition> where,
+    List<String> columns, Until until, List<Row> rows
+)
+
+#### Commit
+See [RFC 7047 Section 5.2.7 Commit](https://tools.ietf.org/html/rfc7047#section-5.2.7). `Commit` has one constructor:
+```java
+public Commit(boolean durable)
+```
+
+#### Abort
+See [RFC 7047 Section 5.2.8 Abort](https://tools.ietf.org/html/rfc7047#section-5.2.8). `Abort` has one constructor:
+```java
+public Abort()
+```
+
+#### Comment
+See [RFC 7047 Section 5.2.9 Comment](https://tools.ietf.org/html/rfc7047#section-5.2.9). `Comment` has one constructor:
+```java
+public Comment(String comment)
+```
+
+#### Assert
+See [RFC 7047 Section 5.2.10 Assert](https://tools.ietf.org/html/rfc7047#section-5.2.10). `Assert` has one constructor:
+```java
+public Assert(String lock)
+```
+
+### 
