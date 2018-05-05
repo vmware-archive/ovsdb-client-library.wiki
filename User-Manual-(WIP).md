@@ -1,4 +1,4 @@
-##### Table of Contents  
+#### Table of Contents  
 * [Interfaces](#interfaces)  
   * [OvsdbActiveConnectionConnector](#active)
     * [Get an Instance](#active-instance)
@@ -9,7 +9,23 @@
     * [Start Listening](#passive-start-listening)
     * [Start Listening with SSL](#passive-start-listening-ssl)
     * [Stop Listening](#passive-stop-listening)
-* [Configuration](#configuration)
+  * [OvsdbClient](#ovsdb-client)
+    * [List Databases](#list-dbs)
+    * [Get Schema](#get-schema)
+    * [Transact](#transact)
+    * [Monitor](#monitor)
+    * [Monitor Cancellation](#cancel-monitor)
+    * [Lock](#lock)
+    * [Steal](#steal)
+    * [Unlock](#unlock)
+    * [Get connection info](#get-connection-info)
+    * [Shutdown](#shutdown)
+  * [Example](#interface-example)
+* [Configurations](#configurations)
+  * [Channel Read Idle Timeout](#channel-read-idle-timeout)
+  * [Channel Read Idle Max Limit](#channel-read-idle-max)
+  * [RPC Request Timeout](#rpc-timeout)
+  * [Example](#properties-example)
 
 <a name="interfaces"/>
 
@@ -116,8 +132,12 @@ CompletableFuture<Boolean> stopListening(int port);
 ```
 `stopListening()` method stops the listening on the given port. It returns a `CompletableFuture` of `Boolean`, which indicates whether it successfully stops the listening or not.
 
+<a name="ovsdb-client"/>
+
 ## OvsdbClient
 An `OvsdbClient` object is what you can use to configure an OVSDB server. Thus, the interface contains all RPC methods defined in [RFC 7047 Section 4.1 RPC Methods](https://tools.ietf.org/html/rfc7047#section-4.1). All methods are asynchronous and return a `CompletableFuture` of the result. And they will throw an `OvsdbClientException` if it fails to get the result. There is a configuration timeout for each RPC request. If the response from the OVSDB server doesn't come within the timeout value, the `CompletableFuture` will complete exceptionally with a `TimeoutException`. For how to configure the timeout value, see Configuration section below.
+
+<a name="list-dbs"/>
 
 ### List Databases
 ```java
@@ -125,11 +145,15 @@ CompletableFuture<String[]> listDatabases() throws OvsdbClientException;
 ```
 See [RFC 7047 Section 4.1.1 List Databases](https://tools.ietf.org/html/rfc7047#section-4.1.1)
 
+<a name="get-schema"/>
+
 ### Get Schema
 ```java
 CompletableFuture<DatabaseSchema> getSchema(String dbName) throws OvsdbClientException;
 ```
 See [RFC 7047 Section 4.1.2 Get Schema](https://tools.ietf.org/html/rfc7047#section-4.1.2). It takes a database name and the result is a [`DatabaseSchema`](https://github.com/vmware/ovsdb-client-library/blob/master/ovsdb-client/src/main/java/com/vmware/ovsdb/protocol/schema/DatabaseSchema.java), which is a Java representation of [`<database-schema>`](https://tools.ietf.org/html/rfc7047#section-3.2).
+
+<a name="transact"/>
 
 ### Transact
 ```java
@@ -140,6 +164,9 @@ CompletableFuture<OperationResult[]> transact(
 See [RFC 7047 Section 4.1.3 Transact](https://tools.ietf.org/html/rfc7047#section-4.1.3)
 
 This method takes a database name ad a list of operations in this transaction. [`Operation`](https://github.com/vmware/ovsdb-client-library/blob/master/ovsdb-client/src/main/java/com/vmware/ovsdb/protocol/operation/Operation.java) is an abstract class and has the following subclasses: [`Insert`](https://github.com/vmware/ovsdb-client-library/blob/master/ovsdb-client/src/main/java/com/vmware/ovsdb/protocol/operation/Insert.java), [`Select`](https://github.com/vmware/ovsdb-client-library/blob/master/ovsdb-client/src/main/java/com/vmware/ovsdb/protocol/operation/Select.java), [`Update`](https://github.com/vmware/ovsdb-client-library/blob/master/ovsdb-client/src/main/java/com/vmware/ovsdb/protocol/operation/Update.java), [`Mutate`](https://github.com/vmware/ovsdb-client-library/blob/master/ovsdb-client/src/main/java/com/vmware/ovsdb/protocol/operation/Mutate.java), [`Delete`](https://github.com/vmware/ovsdb-client-library/blob/master/ovsdb-client/src/main/java/com/vmware/ovsdb/protocol/operation/Delete.java), [`Wait`](https://github.com/vmware/ovsdb-client-library/blob/master/ovsdb-client/src/main/java/com/vmware/ovsdb/protocol/operation/Wait.java), [`Commit`](https://github.com/vmware/ovsdb-client-library/blob/master/ovsdb-client/src/main/java/com/vmware/ovsdb/protocol/operation/Commit.java), [`Abort`](https://github.com/vmware/ovsdb-client-library/blob/master/ovsdb-client/src/main/java/com/vmware/ovsdb/protocol/operation/Abort.java), [`Comment`](https://github.com/vmware/ovsdb-client-library/blob/master/ovsdb-client/src/main/java/com/vmware/ovsdb/protocol/operation/Comment.java) and [`Assert`](https://github.com/vmware/ovsdb-client-library/blob/master/ovsdb-client/src/main/java/com/vmware/ovsdb/protocol/operation/Assert.java).
+
+The `transact` method returns a `List` of [`OperationResult`](https://github.com/vmware/ovsdb-client-library/blob/master/ovsdb-client/src/main/java/com/vmware/ovsdb/protocol/operation/result/OperationResult.java), corresponding to the `List` of `Operation` parameter. `OperationResult` is an abstract class and has the following implementations: [`InsertResult`](https://github.com/vmware/ovsdb-client-library/blob/master/ovsdb-client/src/main/java/com/vmware/ovsdb/protocol/operation/result/InsertResult.java), [`SelectResult`](https://github.com/vmware/ovsdb-client-library/blob/master/ovsdb-client/src/main/java/com/vmware/ovsdb/protocol/operation/result/SelectResult.java), [`UpdateResult`](https://github.com/vmware/ovsdb-client-library/blob/master/ovsdb-client/src/main/java/com/vmware/ovsdb/protocol/operation/result/UpdateResult.java), [`EmptyResult`](https://github.com/vmware/ovsdb-client-library/blob/master/ovsdb-client/src/main/java/com/vmware/ovsdb/protocol/operation/result/EmptyResult.java) and [`ErrorResult`](https://github.com/vmware/ovsdb-client-library/blob/master/ovsdb-client/src/main/java/com/vmware/ovsdb/protocol/operation/result/ErrorResult.java).
+
 #### Insert
 See [RFC 7047 Section 5.2.1 Insert](https://tools.ietf.org/html/rfc7047#section-5.2.1). Because the "uuid-name" field is optional, the `Insert` class has two constructors:
 ```java
@@ -159,6 +186,8 @@ Row row = new Row()
     .integerColumn("tunnel_key", 5000);
 ```
 
+The result of a `Insert` operation can either be a `InsertResult`, which contains the UUID of the inserted row; or an `ErrorResult`, which contains the error and details.
+
 #### Select
 See [RFC 7047 Section 5.2.2 Select](https://tools.ietf.org/html/rfc7047#section-5.2.2). `Select` has three constructors: 
 ```java
@@ -174,6 +203,8 @@ Select select = new Select("Logical_Switch")
 ```
 The user can also provide a `List` of [`Condition`](https://github.com/vmware/ovsdb-client-library/blob/master/ovsdb-client/src/main/java/com/vmware/ovsdb/protocol/operation/notation/Condition.java) (where) and a `List` of `String` (columns) while constructing the `Select` object. 
 
+The result of an `Insert` operation is a `SelectResult`, which contains a list of selected rows.
+
 #### Update
 See [RFC 7047 Section 5.2.3 Update](https://tools.ietf.org/html/rfc7047#section-5.2.3). `Update` has two constructors:
 ```java
@@ -186,13 +217,16 @@ Update update = new Update("Logical_Switch", row)
     .where("name", Function.EQUALS, "ls1");
 ```
 Or pass a `List` of `Condition` to the constructor.
+
+The result of an `Update` operation can either be a `UpdateResult`, which contains the count of the rows updated; or an `ErrorResult`, which contains the error and details.
+
 #### Mutate
 See [RFC 7047 Section 5.2.4 Mutate](https://tools.ietf.org/html/rfc7047#section-5.2.4). `Mutate` has two constructors:
 ```java
 public Mutate(String table)
 public Mutate(String table, List<Condition> where, List<Mutation> mutations)
 ```
-To construct an `Update` object:
+To construct a `Mutate` object:
 ```java
 Mutate update = new Mutate("Logical_Switch")
     .where("name", Function.EQUALS, "ls1")
@@ -200,18 +234,22 @@ Mutate update = new Mutate("Logical_Switch")
 ```
 Or pass a `List` of `Condition` and a `List` of [`Mutation`](https://github.com/vmware/ovsdb-client-library/blob/master/ovsdb-client/src/main/java/com/vmware/ovsdb/protocol/operation/notation/Mutation.java) to the constructor.
 
+The result of a `Mutate` operation can either be a `UpdateResult`, which contains the count of the rows mutated; or an `ErrorResult`, which contains the error and details.
+
 #### Delete
 See [RFC 7047 Section 5.2.5 Delete](https://tools.ietf.org/html/rfc7047#section-5.2.5). `Delete` has two constructors:
 ```java
 public Delete(String table)
 public Delete(String table, List<Condition> where)
 ```
-To construct an `Delete` object:
+To construct a `Delete` object:
 ```java
 Delete delete = new Delete("Logical_Switch")
     .where("name", Function.EQUALS, "ls1")
 ```
 Or pass a `List` of `Condition` to the constructor.
+
+The result of a `Delete` operation can either be a `UpdateResult`, which contains the count of the rows deleted; or an `ErrorResult`, which contains the error and details.
 
 #### Wait
 See [RFC 7047 Section 5.2.6 Wait](https://tools.ietf.org/html/rfc7047#section-5.2.6). `Wait` has two constructors:
@@ -225,11 +263,15 @@ public Wait(
     List<String> columns, Until until, List<Row> rows
 )
 
+The result of a `Wait` operation can either be an `EmptyResult`, which is empty; or an `ErrorResult`, which contains the error and details.
+
 #### Commit
 See [RFC 7047 Section 5.2.7 Commit](https://tools.ietf.org/html/rfc7047#section-5.2.7). `Commit` has one constructor:
 ```java
 public Commit(boolean durable)
 ```
+
+The result of a `Commit` operation can either be an `EmptyResult`, which is empty; or an `ErrorResult`, which contains the error and details.
 
 #### Abort
 See [RFC 7047 Section 5.2.8 Abort](https://tools.ietf.org/html/rfc7047#section-5.2.8). `Abort` has one constructor:
@@ -237,11 +279,15 @@ See [RFC 7047 Section 5.2.8 Abort](https://tools.ietf.org/html/rfc7047#section-5
 public Abort()
 ```
 
+The result of an `Abort` operation can either be an `EmptyResult`, which is empty; or an `ErrorResult`, which contains the error and details.
+
 #### Comment
 See [RFC 7047 Section 5.2.9 Comment](https://tools.ietf.org/html/rfc7047#section-5.2.9). `Comment` has one constructor:
 ```java
 public Comment(String comment)
 ```
+
+The result of an `Comment` operation is an `EmptyResult`, which is empty.
 
 #### Assert
 See [RFC 7047 Section 5.2.10 Assert](https://tools.ietf.org/html/rfc7047#section-5.2.10). `Assert` has one constructor:
@@ -249,4 +295,124 @@ See [RFC 7047 Section 5.2.10 Assert](https://tools.ietf.org/html/rfc7047#section
 public Assert(String lock)
 ```
 
-### 
+The result of a `Assert## ` operation can either be an `EmptyResult`, which is empty; or an `ErrorResult`, which contains the error and details.
+
+<a name="monitor"/>
+
+### Monitor
+```java
+CompletableFuture<TableUpdates> monitor(
+      String dbName, String monitorId, MonitorRequests monitorRequests,
+      MonitorCallback monitorCallback
+) throws OvsdbClientException;
+```
+See [RFC 7047 Section 4.1.5 Monitor](https://tools.ietf.org/html/rfc7047#section-4.1.5).
+
+The method takes a database name, a unique monitor id, a [`MonitorRequests`](https://github.com/vmware/ovsdb-client-library/blob/master/ovsdb-client/src/main/java/com/vmware/ovsdb/protocol/methods/MonitorRequests.java) and a [`MonitorCallback`](https://github.com/vmware/ovsdb-client-library/blob/master/ovsdb-client/src/main/java/com/vmware/ovsdb/callback/MonitorCallback.java). The `MonitorCallback` interface has only one method `void update(TableUpdates tableUpdates); `, which will be called when a [`TableUpdates`](https://github.com/vmware/ovsdb-client-library/blob/master/ovsdb-client/src/main/java/com/vmware/ovsdb/protocol/methods/TableUpdates.java) of this monitor comes from the OVSDB server. The result is a `CompletableFuture` that can be used to retrieve the initial `TableUpdates`.
+
+<a name="cancel-monitor"/>
+
+### Monitor Cancellation
+```java
+CompletableFuture<Void> cancelMonitor(String monitorId) throws OvsdbClientException;
+```
+See [RFC 7047 Section 4.1.7 Monitor Cancellation](https://tools.ietf.org/html/rfc7047#section-4.1.7).
+
+`cancelMonitor()` method takes a `monitorId` that was ever passed to a `monitor()` method.
+
+<a name="lock"/>
+
+### Lock
+```java
+CompletableFuture<LockResult> lock(
+    String lockId, LockCallback lockCallback
+) throws OvsdbClientException;
+```
+See [RFC 7047 Section 4.1.7 Lock Operations](https://tools.ietf.org/html/rfc7047#section-4.1.7).
+
+`lock()` method takes a unique lock id and a [`LockCallback`](https://github.com/vmware/ovsdb-client-library/blob/master/ovsdb-client/src/main/java/com/vmware/ovsdb/callback/LockCallback.java), which will be notified when the lock is locked or is stolen.
+
+This method returns a `CompletableFuture` which can be used to retrieve the [`LockResult`](https://github.com/vmware/ovsdb-client-library/blob/master/ovsdb-client/src/main/java/com/vmware/ovsdb/protocol/methods/LockResult.java).
+
+<a name="steal"/>
+
+### Steal
+```java
+CompletableFuture<LockResult> steal(
+    String lockId, LockCallback lockCallback
+) throws OvsdbClientException;
+```
+See [RFC 7047 Section 4.1.7 Lock Operations](https://tools.ietf.org/html/rfc7047#section-4.1.7).
+
+`steal()` method takes a unique lock id and a [`LockCallback`](https://github.com/vmware/ovsdb-client-library/blob/master/ovsdb-client/src/main/java/com/vmware/ovsdb/callback/LockCallback.java), which will be notified when the lock is again stolen by others.
+
+<a name="unlock"/>
+
+### Unlock
+```java
+CompletableFuture<Void> unlock(String lockId) throws OvsdbClientException;
+```
+See [RFC 7047 Section 4.1.7 Lock Operations](https://tools.ietf.org/html/rfc7047#section-4.1.7).
+
+`unlock()` method takes a unique lock id.
+
+<a name="get-connection-info"/>
+
+### Get Connection Info
+```java
+OvsdbConnectionInfo getConnectionInfo();
+```
+`getConnectionInfo()` method can be used to get the connection information between the OVSDB client and the OVSDB server. [`OvsdbConnectionInfo`](https://github.com/vmware/ovsdb-client-library/blob/master/ovsdb-client/src/main/java/com/vmware/ovsdb/service/OvsdbConnectionInfo.java) contains the following information: local address, local port, remote address, remote port, local certificate and remote certificate.
+
+<a name="shutdown"/>
+
+### Shutdown
+```java
+void shutdown();
+```
+
+`shutdown()` method can be used to shutdown the `OvsdbClient`. It will disconnect the OVSDB client from the OVSDB server. After `shutdown()` is called, this `OvsdbClient` can not be reused.'
+
+<a name="interface-example"/>
+
+## Example
+You may checkout the [tests](https://github.com/vmware/ovsdb-client-library/tree/master/ovsdb-client/src/test/java/com/vmware/ovsdb) for more examples.
+
+<a name="configurations"/>
+
+# Configurations
+All the configurable parameters are put in the `ovsdb-client.properties` file. All properties have a default value so that the user doesn't have to set them. The properties include:
+
+<a name="channel-read-idle-timeout"/>
+
+## Channel Read Idle Timeout
+**Property name**: `channel.read.idle.timeout.sec`.<br> 
+**Default value**: `30`. 
+
+If during that many seconds, there is no traffic from the OVSDB server, we an channel read idle event will be raised internally, after which an `echo` message will be sent to the OVSDB server. This property can be used together with [channel.read.idle.max](#channel-read-idle-max).
+
+<a name="channel-read-idle-max"/>
+
+## Channel Read Idle Max Limit
+**Property name**: `channel.read.idle.max`.<br>
+**Default value**: `3`. 
+
+If the channel read idle event has been raised for more than this limit (continuously), the connection to the OVSDB server will be cut. It can be used together with [channel-read-idle-timeout](#channel-read-idle-timeout).
+
+<a name="rpc-timeout"/>
+
+## RPC Request Timeout
+**Property name**: `rpc.timeout.sec`<br>
+**Default value**: `60`.
+
+This property means how many seconds do we wait for a response from the OVSDB server before completing the future with a `TimeoutException`. 
+
+<a name="properties-example"/>
+
+## Example
+The following is an example of an `ovsdb-client.properties` file.
+```java
+channel.read.idle.timeout.sec=10
+channel.read.idle.max=5
+rpc.timeout.sec=30
+```
