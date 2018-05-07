@@ -6,9 +6,9 @@
 * [Modules](#modules)
   * [JSON-RPC](#json-rpc)
     * [JSON-RPC Protocol 1.0](#json-rpc-protocol)
-    * [JSON-RPC Client](#json-rpc-protocol)
-    * [JSON-RPC Server](#json-rpc-server)
     * [JSON-RPC Transporter](#json-rpc-transporter)
+    * [JSON-RPC Client](#json-rpc-client)
+    * [JSON-RPC Server](#json-rpc-server)
     * [Class Diagram](#json-rpc-class-diagram)
   * [OVSDB Client](#ovsdb-client)
 
@@ -94,17 +94,44 @@ The class that represents a JSON-RPC 1.0 response is: [JsonRpcV1Response](https:
 * `String error` - A `String` contains the error invoking the method. It must be null if there was no error.
 * `String id` - This must be the same id as the request it is responding to.
 
+<a name="json-rpc-transporter"/>
+
+### JSON-RPC Transporter
+Both a JSON-RPC client and a JSON-RPC server depends on a JSON-RPC transporter. The JSON-RPC module doesn't provide an implementation of the transporter. Instead, the upper level application should implement one and pass it to JSON-RPC client or server. The interface of a JSON-RPC transporter is defined as follows:
+```java
+public interface JsonRpcTransporter {
+  void send(JsonNode data) throws JsonRpcTransportException;
+  void close();
+}
+```
+[JsonRpcTransporter](https://github.com/vmware/ovsdb-client-library/blob/master/json-rpc/src/main/java/com/vmware/ovsdb/jsonrpc/v1/spi/JsonRpcTransporter.java) defines only two methods: 
+* `send()` - Send a `JsonNode` to the remote peer. It throws a `JsonRpcTransportException` if fails to send the data.
+* `close()` - Close this transporter. The transporter cannot be reused after `close()` is called.
+
 <a name="json-rpc-client"/>
 
 ### JSON-RPC Client
+JSON-RPC client interface is defined as follows:
+```java
+public interface JsonRpcV1Client {
+  <T> CompletableFuture<T> call(String id, String method, Class<T> returnType, Object... params)
+      throws JsonRpcException;
+  void notify(String method, Object... params) throws JsonRpcException;
+  void handleResponse(JsonNode responseNode) throws JsonRpcException;
+  void shutdown();
+}
+```
+[`JsonRpcV1Client`](https://github.com/vmware/ovsdb-client-library/blob/master/json-rpc/src/main/java/com/vmware/ovsdb/jsonrpc/v1/service/JsonRpcV1Client.java) defines four methods:
+* `call()` - Call a RPC method with given params. Request ID is provided by the caller. The return type of this call is also provided so that it knows how to convert the result from a JSON object. This call is asynchronous and returns a `CompletableFurture` of the return value. It throws a `JsonRpcException` if fails to call the method.
+* `notify()` - Similar to `call()` but without a request id and return value.
+* `handleResponse()` - This is called by the transporter after receiving a response from the peer. A `JsonRpcException` is thrown if it fails to handle the response.
+* `shutdown()` - Shut down the client. After it is called, the client cannot be reused.
+
+Implementation of this interface can be found [here](https://github.com/vmware/ovsdb-client-library/blob/master/json-rpc/src/main/java/com/vmware/ovsdb/jsonrpc/v1/service/impl/JsonRpcV1ClientImpl.java).
 
 <a name="json-rpc-server"/>
 
 ### JSON-RPC Server
-
-<a name="json-rpc-transporter"/>
-
-### JSON-RPC Transporter
 
 <a name="json-rpc-class-diagram"/>
 
