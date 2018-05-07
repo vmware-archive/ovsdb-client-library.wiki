@@ -73,6 +73,27 @@ A user can get an active `OvsdbClient` object through a passive connection or an
 
 ### JSON-RPC Protocol 1.0
 
+From [RFC 7047](https://tools.ietf.org/html/rfc7047):
+
+> The OVSDB management protocol uses [JSON](https://tools.ietf.org/html/rfc4627) for its wire format
+> and is based on [JSON-RPC version 1.0](http://www.jsonrpc.org/specification_v1).
+
+Thus the JSON-RPC module in the library implements [JSON-RPC 1.0](http://www.jsonrpc.org/specification_v1).
+
+#### Request
+The class that represents a JSON-RPC 1.0 request is: [JsonRpcV1Request](https://github.com/vmware/ovsdb-client-library/blob/master/json-rpc/src/main/java/com/vmware/ovsdb/jsonrpc/v1/model/JsonRpcV1Request.java). It contains 3 members: 
+* `String method` - A String containing the name of the method to be invoked.
+* `ArrayNode params` - An Array of objects to pass as arguments to the method. The type is [`ArrayNode`](https://fasterxml.github.io/jackson-databind/javadoc/2.6/com/fasterxml/jackson/databind/node/ArrayNode.html) instead of a `List` of `Object` because when a JSON-RPC server deserializes a JSON-RPC request from the received string, it doesn't know the type of the params. Thus, it can only deserializes the params into an `ArrayNode`.
+* `String id` - The request id. Though JSON-RPC 1.0 allows an ID to by any type, we define it as `String` for simplicity. 
+
+**Note:** A notification is represented by the same class but with `id` being `null`. 
+
+#### Response
+The class that represents a JSON-RPC 1.0 response is: [JsonRpcV1Response](https://github.com/vmware/ovsdb-client-library/blob/master/json-rpc/src/main/java/com/vmware/ovsdb/jsonrpc/v1/model/JsonRpcV1Response.java). It contains 3 members: 
+* `JsonNode result` - The Object that was returned by the invoked method. This must be null in case there was an error invoking the method. The type is [`JsonNode`](https://fasterxml.github.io/jackson-databind/javadoc/2.6/com/fasterxml/jackson/databind/JsonNode.html) instead of an `Object` because when a JSON-RPC Client deserializes a JSON-RPC response from the received string, it doesn't know the type of the result. Thus, it can only deserializes the result into a `JsonNode`.
+* `String error` - A `String` contains the error invoking the method. It must be null if there was no error.
+* `String id` - This must be the same id as the request it is responding to.
+
 <a name="json-rpc-client"/>
 
 ### JSON-RPC Client
