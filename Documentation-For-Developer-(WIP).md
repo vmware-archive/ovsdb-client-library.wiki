@@ -11,7 +11,8 @@
     * [JSON-RPC Server](#json-rpc-server)
     * [Class Diagram](#json-rpc-class-diagram)
   * [OVSDB Client](#ovsdb-client)
-
+    * [OVSDB Management Protocol](#ovsdb-protocol)
+    * [Netty Channel Handlers](#netty-channel-handlers)
 
 <a name="architecture"/>
 
@@ -127,16 +128,93 @@ public interface JsonRpcV1Client {
 * `handleResponse()` - This is called by the transporter after receiving a response from the peer. A `JsonRpcException` is thrown if it fails to handle the response.
 * `shutdown()` - Shut down the client. After it is called, the client cannot be reused.
 
-Implementation of this interface can be found [here](https://github.com/vmware/ovsdb-client-library/blob/master/json-rpc/src/main/java/com/vmware/ovsdb/jsonrpc/v1/service/impl/JsonRpcV1ClientImpl.java).
+Implementation of this interface can be found [here](https://github.com/vmware/ovsdb-client-library/blob/master/json-rpc/src/main/java/com/vmware/ovsdb/jsonrpc/v1/service/impl/JsonRpcV1ClientImpl.java). Its constructor is defined as follows:
+
+```java
+public JsonRpcV1ClientImpl(
+    JsonRpcTransporter transporter, ScheduledExecutorService scheduler,
+    long maxTimeout, TimeUnit maxTimeoutUnit) {
+    //...
+  }
+```
+
+The `JsonRpcV1ClientImpl` takes a `JsonRpcTransporter` for sending the request to peer; a `ScheduledExecutorService` for clearing the call context of a request when it times out or when its response never comes( This can be removed after the library is upgraded to Java 9 so that the asynchronous timeout of `CompletableFuture` is supported); and a timeout value of the request and its corresponding time unit. 
 
 <a name="json-rpc-server"/>
 
 ### JSON-RPC Server
+JSON-RPC server interface is defined as follows:
+```java
+public interface JsonRpcV1Server {
+  void handleRequest(JsonNode requestNode) throws JsonRpcException;
+  void shutdown();
+}
+```
+[`JsonRpcV1Server`](https://github.com/vmware/ovsdb-client-library/blob/master/json-rpc/src/main/java/com/vmware/ovsdb/jsonrpc/v1/service/JsonRpcV1Server.java) defines four methods:
+* `handleRequest()` - This is called by the transporter after receiving a request from the peer. A `JsonRpcException` is thrown if it fails to handle the request.
+* `shutdown()` - Shut down the server. After it is called, the server cannot be reused.
+
+Implementation of this interface can be found [here](https://github.com/vmware/ovsdb-client-library/blob/master/json-rpc/src/main/java/com/vmware/ovsdb/jsonrpc/v1/service/impl/JsonRpcV1ServerImpl.java). Its constructor is defined as follows:
+
+```java
+public JsonRpcV1ServerImpl(JsonRpcTransporter transporter, Object requestHandler) {
+ //...
+}
+```
+
+The `JsonRpcV1ServerImpl` takes a `JsonRpcTransporter` for sending response to the peer and a request handler which contains methods annotated with [`JsonRpcServiceMethod`](https://github.com/vmware/ovsdb-client-library/blob/master/json-rpc/src/main/java/com/vmware/ovsdb/jsonrpc/v1/annotation/JsonRpcServiceMethod.java) that are used to handle the JSON-RPC requests. `JsonRpcServiceMethod` has a value that defines the JSON-RPC method name that this Java method can handle. By default, if the value is not set or empty, it is the same as the Java method name.
 
 <a name="json-rpc-class-diagram"/>
 
 ### Class Diagram
+![](https://raw.githubusercontent.com/hechaoli/images/master/ovsdb-client-library/JSON_RPC_Class_Diagram.png)
 
 <a name="ovsdb-client"/>
 
 ## OVSDB Client
+
+<a name="ovsdb-protocol"/>
+
+### OVSDB Management Protocol
+All the Java representations of notations defined in [RFC 7047](https://tools.ietf.org/html/rfc7047) are in package [com.vmware.ovsdb.protocol](https://github.com/vmware/ovsdb-client-library/tree/master/ovsdb-client/src/main/java/com/vmware/ovsdb/protocol).
+
+<a name="netty-channel-handlers"/>
+
+### Netty Channel Handlers
+[Netty](https://netty.io/) is an asynchronous event-driven network application framework. It is used in this library for network operations so that we do not need to write raw Java NIO code, which is error-prone. You can find the Netty user guide [here](https://netty.io/wiki/user-guide-for-4.x.html).
+
+In both passive and active connection mode, we need to initialize the Netty channel to the peer by setting up the handler pipeline. The handlers we use are: Idle stat handler, SSL handler (optional), logging handler, JSON decoder, String encoder, heartbeat handler, OVSDB client handler and exception handler.
+
+#### Idle State Handler
+[`IdleStateHandler`](https://netty.io/4.0/api/io/netty/handler/timeout/IdleStateHandler.html) triggers an IdleStateEvent when a channel has not performed read, write, or both operation for a while. In this library, only read idle detection is enabled. Idle state handler is a duplex handler.
+
+#### SSL Handler
+[`SslHandler`](https://netty.io/4.0/api/io/netty/handler/ssl/SslHandler.html) is responsible for SSL handshake, encryption of outbound data and description of incoming data. This handler is optional and is only added if the user connects/listens with SSL enabled. SSL handler is a duplex handler.
+
+#### Logging Handler
+[`LoggingHandler`](https://netty.io/4.0/api/io/netty/handler/logging/LoggingHandler.html) is used to log inbound and outbound data. It can be useful for debugging. By default, the log level of this handler is TRACE. Logging handler is a duplex handler.
+
+#### JSON Decoder
+[`JsonNodeDecoder`](https://github.com/vmware/ovsdb-client-library/blob/master/ovsdb-client/src/main/java/com/vmware/ovsdb/netty/JsonNodeDecoder.java) decodes a `ByteBuf` into a [`JsonNode`](https://fasterxml.github.io/jackson-databind/javadoc/2.6/com/fasterxml/jackson/databind/JsonNode.html). It is an inbound handler. 
+
+#### String Encoder
+[`StringEncoder`](https://netty.io/4.0/api/io/netty/handler/codec/string/StringEncoder.html) encodes a `String` into a `ByteBuf`. It is an outbound handler.
+
+#### Heartbeat Handler
+[`HeartBeatHandler`](https://github.com/vmware/ovsdb-client-library/blob/master/ovsdb-client/src/main/java/com/vmware/ovsdb/netty/HeartBeatHandler.java) is responsible for handling the channel READ idle event. When there is a channel read idle event triggered, this handler will send an echo request (heartbeat) to detect the liveness of peer. If after certain number of echo requests the peer still does not response, then the heartbeat handler will close the channel. `HeartBeatHandler` is an inbound handler because we are only interested in read idle event.
+
+#### OVSDB Client Handler
+[`OvsdbClientHandler`](https://github.com/vmware/ovsdb-client-library/blob/master/ovsdb-client/src/main/java/com/vmware/ovsdb/netty/OvsdbClientHandler.java) is the most important handler because it is the one that instantiate the `OvsdbClient` object from the channel. `OvsdbClientHandler` is an inbound handler.
+
+#### Exception Handler
+[`ExceptionHandler`](https://github.com/vmware/ovsdb-client-library/blob/master/ovsdb-client/src/main/java/com/vmware/ovsdb/netty/ExceptionHandler.java) is the last handler in the pipeline and is used to handler any exception that is not handled by previous handlers. It simply close the channel in case of an exception.
+
+#### Arrangement Diagram
+The arrangement of the handlers is shown as follows:
+![](https://raw.githubusercontent.com/hechaoli/images/master/ovsdb-client-library/NettyHandlerArrangement.png)
+
+### Passive Connection Listener
+
+### Active Connection Connector
+
+### 
