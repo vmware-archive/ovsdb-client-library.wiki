@@ -13,6 +13,8 @@
   * [OVSDB Client](#ovsdb-client)
     * [OVSDB Management Protocol](#ovsdb-protocol)
     * [Netty Channel Handlers](#netty-channel-handlers)
+    * [Netty Channel Initializer](#netty-channel-initializer)
+    * [OVSDB Client Implementation](#ovsdb-client-impl)
 
 <a name="architecture"/>
 
@@ -213,8 +215,14 @@ In both passive and active connection mode, we need to initialize the Netty chan
 The arrangement of the handlers is shown as follows:
 ![](https://raw.githubusercontent.com/hechaoli/images/master/ovsdb-client-library/NettyHandlerArrangement.png)
 
-### Passive Connection Listener
+<a name="netty-channel-initializer"/>
 
-### Active Connection Connector
+### Netty Channel Initializer
+Both passive and active connection uses [`OvsdbChannelInitializer`](https://github.com/vmware/ovsdb-client-library/blob/master/ovsdb-client/src/main/java/com/vmware/ovsdb/netty/OvsdbChannelInitializer.java) to initialize the channel by setting up aforementioned handlers. Based on whether this is a passive or active connection channel, the initializer will configure the SSL handler in server mode or client mode. It also decides whether the `OvsdbClientHandler` should call the connection callback or complete the `CompletableFuture` after the channel becomes active.
 
-### 
+<a name="ovsdb-client-impl"/>
+
+### OVSDB Client Implementation
+The implementation of the `OvsdbClient` interface is an inner class of [`OvsdbClientHandler`](https://github.com/vmware/ovsdb-client-library/blob/master/ovsdb-client/src/main/java/com/vmware/ovsdb/netty/OvsdbClientHandler.java).
+
+A very important thing to notice about an OVSDB client is, it is both a JSON-RPC client and a JSON-RPC server. Because it sends RPC requests(transact, monitor, etc) to an OVSDB server as well as handle requests(echo) and notifications(update, locked, stolen, etc) from the OVSDB server. Thus it depends on a `JsonRpcV1Client` and a `JsonRpcV1Server`. It invokes `call()` provided by `JsonRpcV1Client` to handle requests from the user and invokes `handleRequest()` provided by `JsonRpcV1Server` to handle requests / notifications from the OVSDB server.
