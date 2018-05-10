@@ -15,6 +15,7 @@
     * [Netty Channel Handlers](#netty-channel-handlers)
     * [Netty Channel Initializer](#netty-channel-initializer)
     * [OVSDB Client Implementation](#ovsdb-client-impl)
+    * [Class Diagram](#ovsdb-client-class-diagram)
 
 <a name="architecture"/>
 
@@ -239,3 +240,8 @@ public OvsdbClientImpl(ScheduledExecutorService executorService, Channel channel
 ```
 
 A very important thing to notice about an OVSDB client is, it is both a JSON-RPC client and a JSON-RPC server. Because it sends RPC requests such as transact and monitor to an OVSDB server as well as handle requests such as echo and notifications such as update and locked from the OVSDB server. Thus it creates a `JsonRpcV1Client` and a `JsonRpcV1Server`. It also adds a [JSON-RPC handler](#json-rpc-handler) with the created JSON-RPC client and server to the Netty channel handler pipeline.
+
+<a name="ovsdb-client-class-diagram"/>
+
+### Class Diagram
+![](https://github.com/hechaoli/images/blob/master/ovsdb-client-library/OvsdbClientClassDiagram.png)
