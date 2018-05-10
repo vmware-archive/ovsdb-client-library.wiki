@@ -202,11 +202,19 @@ In both passive and active connection mode, we need to initialize the Netty chan
 #### String Encoder
 [`StringEncoder`](https://netty.io/4.0/api/io/netty/handler/codec/string/StringEncoder.html) encodes a `String` into a `ByteBuf`. It is an outbound handler.
 
-#### Heartbeat Handler
-[`HeartBeatHandler`](https://github.com/vmware/ovsdb-client-library/blob/master/ovsdb-client/src/main/java/com/vmware/ovsdb/netty/HeartBeatHandler.java) is responsible for handling the channel READ idle event. When there is a channel read idle event triggered, this handler will send an echo request (heartbeat) to detect the liveness of peer. If after certain number of echo requests the peer still does not response, then the heartbeat handler will close the channel. `HeartBeatHandler` is an inbound handler because we are only interested in read idle event.
+#### Connection Handler
+[`OvsdbConnectionHandler`](https://github.com/vmware/ovsdb-client-library/blob/master/ovsdb-client/src/main/java/com/vmware/ovsdb/netty/OvsdbConnectionHandler.java) is responsible for notify the connection of an OVSDB server and handling the channel READ idle event. It has the following jobs:
 
-#### OVSDB Client Handler
-[`OvsdbClientHandler`](https://github.com/vmware/ovsdb-client-library/blob/master/ovsdb-client/src/main/java/com/vmware/ovsdb/netty/OvsdbClientHandler.java) is the most important handler because it is the one that instantiate the `OvsdbClient` object from the channel. `OvsdbClientHandler` is an inbound handler.
+* After a channel becomes active (connected) and after the SSL handshake is done if any, the handler creates an `OvsdbClient` from the channel and notifies the user with this connection.
+* After a channel becomes inactive (disconnected), the handler notifies the user with this disconnection.
+* When there is a channel read idle event triggered, the handler sends an "echo" request (heartbeat) to detect the liveness of peer. If after certain number of echo requests the peer still does not response, then the handler will close the channel.
+
+`OvsdbConnectionHandler` is an inbound handler.
+
+<a name="json-rpc-handler"/>
+
+#### JSON-RPC Handler
+[`JsonRpcHandler`](https://github.com/vmware/ovsdb-client-library/blob/master/ovsdb-client/src/main/java/com/vmware/ovsdb/netty/JsonRpcHandler.java) is added to the channel pipeline only when an `OvsdbClient` is created. It depends on a `JsonRpcV1Client` to handle JSON-RPC response and a `JsonRpcV1Server` to handle JSON-RPC request. `JsonRpcHandler` is an inbound handler.
 
 #### Exception Handler
 [`ExceptionHandler`](https://github.com/vmware/ovsdb-client-library/blob/master/ovsdb-client/src/main/java/com/vmware/ovsdb/netty/ExceptionHandler.java) is the last handler in the pipeline and is used to handler any exception that is not handled by previous handlers. It simply close the channel in case of an exception.
@@ -218,11 +226,16 @@ The arrangement of the handlers is shown as follows:
 <a name="netty-channel-initializer"/>
 
 ### Netty Channel Initializer
-Both passive and active connection uses [`OvsdbChannelInitializer`](https://github.com/vmware/ovsdb-client-library/blob/master/ovsdb-client/src/main/java/com/vmware/ovsdb/netty/OvsdbChannelInitializer.java) to initialize the channel by setting up aforementioned handlers. Based on whether this is a passive or active connection channel, the initializer will configure the SSL handler in server mode or client mode. It also decides whether the `OvsdbClientHandler` should call the connection callback or complete the `CompletableFuture` after the channel becomes active.
+Both passive and active connection uses [`OvsdbChannelInitializer`](https://github.com/vmware/ovsdb-client-library/blob/master/ovsdb-client/src/main/java/com/vmware/ovsdb/netty/OvsdbChannelInitializer.java) to initialize the channel by setting up aforementioned handlers. Based on whether this is a passive or active connection channel, the initializer will configure the SSL handler in server mode or client mode. It also decides whether the `OvsdbConnectionHandler` should call the connection callback or complete the `CompletableFuture` after the channel becomes active.
 
 <a name="ovsdb-client-impl"/>
 
 ### OVSDB Client Implementation
-The implementation of the `OvsdbClient` interface is an inner class of [`OvsdbClientHandler`](https://github.com/vmware/ovsdb-client-library/blob/master/ovsdb-client/src/main/java/com/vmware/ovsdb/netty/OvsdbClientHandler.java).
+[`OvsdbClientImpl`](https://github.com/vmware/ovsdb-client-library/blob/master/ovsdb-client/src/main/java/com/vmware/ovsdb/service/impl/OvsdbClientImpl.java) is the implementation of `OvsdbClient` interface. It depends on a `ScheduledExecutorService` and a Netty `Channel`:
+```java
+public OvsdbClientImpl(ScheduledExecutorService executorService, Channel channel) {
+  //...
+}
+```
 
-A very important thing to notice about an OVSDB client is, it is both a JSON-RPC client and a JSON-RPC server. Because it sends RPC requests(transact, monitor, etc) to an OVSDB server as well as handle requests(echo) and notifications(update, locked, stolen, etc) from the OVSDB server. Thus it depends on a `JsonRpcV1Client` and a `JsonRpcV1Server`. It invokes `call()` provided by `JsonRpcV1Client` to handle requests from the user and invokes `handleRequest()` provided by `JsonRpcV1Server` to handle requests / notifications from the OVSDB server.
+A very important thing to notice about an OVSDB client is, it is both a JSON-RPC client and a JSON-RPC server. Because it sends RPC requests such as transact and monitor to an OVSDB server as well as handle requests such as echo and notifications such as update and locked from the OVSDB server. Thus it creates a `JsonRpcV1Client` and a `JsonRpcV1Server`. It also adds a [JSON-RPC handler](#json-rpc-handler) with the created JSON-RPC client and server to the Netty channel handler pipeline.
